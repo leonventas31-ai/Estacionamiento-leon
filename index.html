@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Control Estacionamiento</title>
+<style>
+body { font-family: system-ui, sans-serif; background: #111827; color: #f9fafb; margin: 0; padding: 16px; }
+h1 { font-size: 1.3rem; margin: 0 0 12px; text-align: center; }
+.card { background: #1f2937; border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.row { display: flex; gap: 8px; }
+input { flex: 1; padding: 12px; font-size: 1.1rem; border-radius: 8px; border: 1px solid #374151; background: #111827; color: #fff; text-transform: uppercase; font-weight: bold; }
+button { padding: 12px 16px; font-size: 1rem; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; }
+.btn-in { background: #10b981; color: #064e3b; }
+.btn-out { background: #f59e0b; color: #451a03; padding: 8px 12px; font-size: 0.9rem; }
+.btn-del { background: #ef4444; color: #fff; padding: 8px 10px; font-size: 0.85rem; }
+.item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #374151; padding: 10px 0; }
+.item:last-child { border-bottom: none; }
+.patente { font-size: 1.15rem; font-weight: 800; letter-spacing: 1px; }
+.meta { font-size: 0.85rem; color: #9ca3af; }
+.precio { font-size: 1.1rem; font-weight: bold; color: #34d399; }
+.caja { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h1>Control Estacionamiento</h1>
+
+<div class="card">
+<div class="row">
+<input id="patente" type="text" placeholder="PATENTE (EJ: ABCD12)" maxlength="8" />
+<button class="btn-in" onclick="ingresar()">Entrar</button>
+</div>
+</div>
+
+<div class="card">
+<div style="font-weight:bold; margin-bottom:8px;">Vehículos adentro (<span id="count">0</span>)</div>
+<div id="lista-activos"></div>
+</div>
+
+<div class="card">
+<div class="caja">
+<span>Caja del día:</span>
+<span id="total-caja" style="color:#34d399;">$`0</span>
+</div>
+<div id="historial" style="margin-top:10px;"></div>
+<button class="btn-del" style="width:100%; margin-top:12px;" onclick="cerrarDia()">Reiniciar Caja del Día</button>
+</div>
+
+<script>
+let activos = JSON.parse(localStorage.getItem('est_activos') || '[]');
+let historial = JSON.parse(localStorage.getItem('est_historial') || '[]');
+
+function guardar() {
+localStorage.setItem('est_activos', JSON.stringify(activos));
+localStorage.setItem('est_historial', JSON.stringify(historial));
+render();
+}
+
+function calcularTarifa(entradaMs, salidaMs) {
+const entrada = new Date(entradaMs);
+const salida = new Date(salidaMs);
+const minutos = (salidaMs - entradaMs) / 60000;
+const horaEntrada = entrada.getHours();
+const horaSalida = salida.getHours();
+
+// Si entra o sale desde las 18:00 en adelante (hasta medianoche)
+if (horaEntrada >= 18 || horaSalida >= 18 || salida.getDate() !== entrada.getDate()) {
+return 4000;
+}
+// Antes de las 18:00: hasta 60 min = $1.000, más de 60 min = $3.000
+return minutos <= 60 ? 1000 : 3000;
+}
+
+function formatoHora(ms) {
+return new Date(ms).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatoPesos(n) {
+return '`$' + n.toLocaleString('es-CL');
+}
+
+function ingresar() {
+const input = document.getElementById('patente');
+const pat = input.value.trim().toUpperCase();
+if (!pat) return;
+activos.unshift({ id: Date.now(), patente: pat, entrada: Date.now() });
+input.value = '';
+guardar();
+}
+
+function cobrar(id) {
+const idx = activos.findIndex(v => v.id === id);
+if (idx === -1) return;
+const v = activos[idx];
+const salida = Date.now();
+const monto = calcularTarifa(v.entrada, salida);
+if (!confirm(Patente: ${v.patente}\nEntrada: ${formatoHora(v.entrada)}\nSalida: ${formatoHora(salida)}\n\nCobrar: ${formatoPesos(monto)})) return;
+activos.splice(idx, 1);
+historial.unshift({ ...v, salida, monto });
+guardar();
+}
+
+function cerrarDia() {
+if (confirm('¿Seguro que quieres borrar el historial y dejar la caja en $`0?')) {
+historial = [];
+guardar();
+}
+}
+
+function render() {
+const ahora = Date.now();
+document.getElementById('count').textContent = activos.length;
+document.getElementById('lista-activos').innerHTML = activos.length
+? activos.map(v => {
+const estimado = calcularTarifa(v.entrada, ahora);
+const mins = Math.floor((ahora - v.entrada) / 60000);
+return &lt;div class="item"&gt; &lt;div&gt; &lt;div class="patente"&gt;${v.patente}</div>
+<div class="meta">Entró {mins} min)</div>
+</div>
+<div style="text-align:right;">
+<div class="precio">{v.id})">Cobrar</button>
+</div>
+</div>`;
+}).join('')
+: '<div class="meta">No hay vehículos estacionados.</div>';
+
+const total = historial.reduce((s, h) => s + h.monto, 0);
+document.getElementById('total-caja').textContent = formatoPesos(total);
+document.getElementById('historial').innerHTML = historial.map(h => &lt;div class="item"&gt; &lt;div&gt; &lt;strong&gt;${h.patente}</strong>
+<div class="meta">${formatoHora(h.entrada)} → ${formatoHora(h.salida)}</div>
+</div>
+<div class="precio">${formatoPesos(h.monto)}&lt;/div&gt; &lt;/div>).join('');
+}
+
+setInterval(render, 30000);
+render();
+</script>
+</body>
+</html>
